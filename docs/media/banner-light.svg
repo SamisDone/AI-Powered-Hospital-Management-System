@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="t">
+  <title id="t">AI Hospital Management. Three roles, one record, and AI summaries of lab reports.</title>
+  <style>
+    /* One 10 s loop: the shapes slide in, then the name and the line appear, hold, and fade. */
+    .l { animation: from-left 10s cubic-bezier(0.2, 0, 0, 1) infinite both; }
+    .r { animation: from-right 10s cubic-bezier(0.2, 0, 0, 1) infinite both; }
+    .name { animation: name 10s ease-out infinite both; }
+    .line { animation: line 10s ease-out infinite both; }
+    @keyframes from-left { 0% { transform: translateX(-64px); opacity: 0; } 9%, 90% { transform: translateX(0); opacity: 1; } 97%, 100% { transform: translateX(-64px); opacity: 0; } }
+    @keyframes from-right { 0% { transform: translateX(64px); opacity: 0; } 9%, 90% { transform: translateX(0); opacity: 1; } 97%, 100% { transform: translateX(64px); opacity: 0; } }
+    @keyframes name { 0%, 8% { opacity: 0; } 15%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+    @keyframes line { 0%, 16% { opacity: 0; } 24%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .l, .r, .name, .line { animation: none; } }
+    text { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, Ubuntu, Cantarell, sans-serif; }
+  </style>
+  <rect x="0.5" y="0.5" width="1279" height="359" rx="16" fill="#ffffff" stroke="#d9dce0"/>
+  <rect class="r" style="animation-delay:0.00s" x="192" y="68" width="64" height="224" rx="8" fill="#15803d"/><rect class="l" style="animation-delay:0.08s" x="112" y="148" width="224" height="64" rx="8" fill="#15181c"/>
+  <text class="name" x="398" y="178" font-size="60" font-weight="700" fill="#15181c">AI Hospital Management</text>
+  <text class="line" x="400" y="236" font-size="28" font-weight="500" fill="#5b6168">Three roles, one record, and AI summaries of lab reports.</text>
+</svg>
