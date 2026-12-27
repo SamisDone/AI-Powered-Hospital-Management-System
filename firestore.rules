@@ -1,78 +1,116 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Users collection - allow reading doctors publicly, own profile always
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // An account an admin has switched off keeps its role but loses its powers.
+    function hasActiveRole(role) {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return signedIn()
+        && exists(path)
+        && get(path).data.role == role
+        && get(path).data.get('isActive', true) == true;
+    }
+
+    function isAdmin() {
+      return hasActiveRole('admin');
+    }
+
+    function isDoctor() {
+      return hasActiveRole('doctor');
+    }
+
+    function owns(field) {
+      return signedIn() && resource.data[field] == request.auth.uid;
+    }
+
+    function createsOwn(field) {
+      return signedIn() && request.resource.data[field] == request.auth.uid;
+    }
+
+    function changes() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
     match /users/{userId} {
-      // Anyone authenticated can read doctor profiles
-      // Users can always read their own profile
-      allow read: if request.auth != null && 
-        (resource.data.role == 'doctor' || 
-         resource.data.role == 'admin' ||
-         request.auth.uid == userId);
-      
-      // Users can only write to their own profile
-      allow write: if request.auth != null && request.auth.uid == userId;
-      
-      // Admins can read and write all users
-      allow read, write: if request.auth != null && 
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow read: if signedIn() &&
+        (request.auth.uid == userId ||
+         resource.data.role == 'doctor' ||
+         resource.data.role == 'admin');
+      allow read, write: if isAdmin();
+
+      // Nobody can sign up as an admin, and a new doctor waits for an admin.
+      allow create: if signedIn() && request.auth.uid == userId &&
+        (request.resource.data.role == 'patient' ||
+         (request.resource.data.role == 'doctor' &&
+          request.resource.data.isActive == false));
+
+      // People edit their own profile, but not their role. They can switch
+      // their own account off (Settings does this before deleting it), not on.
+      allow update: if signedIn() && request.auth.uid == userId &&
+        !changes().hasAny(['role', 'uid']) &&
+        (!changes().hasAny(['isActive']) || request.resource.data.isActive == false);
     }
-    
-    // Appointments - users can read/write their own appointments
+
     match /appointments/{docId} {
-      allow read: if request.auth != null && 
-        (resource.data.patientId == request.auth.uid || 
-         resource.data.doctorId == request.auth.uid);
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && 
-        (resource.data.patientId == request.auth.uid || 
-         resource.data.doctorId == request.auth.uid);
+      allow read: if owns('patientId') || owns('doctorId') || isAdmin();
+      allow create: if createsOwn('patientId') &&
+        request.resource.data.status == 'scheduled';
+      // Doctors and admins move an appointment along; patients can only cancel.
+      allow update: if changes().hasOnly(['status', 'updatedAt']) &&
+        ((owns('doctorId') && isDoctor()) ||
+         isAdmin() ||
+         (owns('patientId') && request.resource.data.status == 'cancelled'));
+      allow delete: if isAdmin();
     }
-    
-    // Availability - anyone can read, only doctors can write their own
+
     match /availability/{docId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && 
-        request.resource.data.doctorId == request.auth.uid;
+      allow read: if signedIn();
+      allow create: if createsOwn('doctorId') && isDoctor();
+      allow update: if owns('doctorId') && createsOwn('doctorId') && isDoctor();
+      allow delete: if owns('doctorId');
     }
-    
-    // Prescriptions - patients and doctors can access their own
+
     match /prescriptions/{docId} {
-      allow read: if request.auth != null && 
-        (resource.data.patientId == request.auth.uid || 
-         resource.data.doctorId == request.auth.uid);
-      allow write: if request.auth != null;
+      allow read: if owns('patientId') || owns('doctorId') || isAdmin();
+      allow create: if createsOwn('doctorId') && isDoctor();
+      allow update: if owns('doctorId') && isDoctor() &&
+        !changes().hasAny(['patientId', 'doctorId']);
     }
-    
-    // Medical records - patients own their records
+
     match /medical_records/{docId} {
-      allow read, write: if request.auth != null && 
-        resource.data.patientId == request.auth.uid;
-      allow create: if request.auth != null;
+      allow read: if owns('patientId') || isAdmin();
+      allow create: if createsOwn('patientId');
+      allow update: if owns('patientId') && createsOwn('patientId');
+      allow delete: if owns('patientId');
     }
-    
-    // Bills - patients and admins can access
+
+    // The booking pages write the bill as the patient, so it can only start
+    // unpaid. Only an admin can change it afterwards.
     match /bills/{docId} {
-      allow read: if request.auth != null && 
-        resource.data.patientId == request.auth.uid;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
+      allow read: if owns('patientId') || isAdmin();
+      allow create: if createsOwn('patientId') &&
+        request.resource.data.status == 'unpaid';
+      allow update, delete: if isAdmin();
     }
-    
-    // Notifications - users can read/write their own
+
+    // Patients can notify themselves and doctors. Doctors and admins can
+    // notify anyone.
     match /notifications/{docId} {
-      allow read, write: if request.auth != null && 
-        resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null;
+      allow read, delete: if owns('userId');
+      allow create: if createsOwn('userId') || isDoctor() || isAdmin() ||
+        (signedIn() &&
+         get(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.role == 'doctor');
+      allow update: if owns('userId') && changes().hasOnly(['read', 'updatedAt']);
     }
-    
-    // Test bookings
+
     match /test_bookings/{docId} {
-      allow read, write: if request.auth != null && 
-        resource.data.patientId == request.auth.uid;
-      allow create: if request.auth != null;
+      allow read: if owns('patientId') || isAdmin();
+      allow create: if createsOwn('patientId');
+      allow update, delete: if isAdmin();
     }
   }
 }

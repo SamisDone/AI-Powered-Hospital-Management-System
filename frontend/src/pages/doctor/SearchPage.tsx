@@ -31,8 +31,8 @@ export default function DoctorSearchPage() {
       [{ field: 'role', operator: '==', value: 'doctor' }],
       (data: UserProfile[]) => {
         console.log("Doctor Search - Received doctors data:", data);
-        // Additional client-side check to be safe
-        const validDoctors = data.filter(u => u.role === 'doctor');
+        // Leave out doctors an admin has not activated yet
+        const validDoctors = data.filter(u => u.role === 'doctor' && u.isActive !== false);
         setDoctors(validDoctors);
         setLoading(false);
       }

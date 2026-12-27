@@ -52,7 +52,7 @@ Everyone signs up with email and password, verifies their email, and lands on th
 - Upload medical records and get an AI summary of a report
 - See bills and download each invoice as a PDF
 
-**Doctor**
+**Doctor** (a new doctor account works once an admin activates it)
 
 - Work through the day's patient queue: start, complete or cancel each appointment
 - Set availability and publish consultation slots
@@ -133,6 +133,8 @@ cd frontend && npm run dev
 ```
 
 Deploy the Firestore rules with `firebase deploy --only firestore:rules`.
+
+To make the first admin, register a normal account, then change `role` to `admin` in its `users` document in the Firebase console. The app itself cannot create an admin.
 
 ## Project structure
 

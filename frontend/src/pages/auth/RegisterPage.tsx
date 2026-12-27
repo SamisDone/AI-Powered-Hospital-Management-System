@@ -133,7 +133,8 @@ export default function RegisterPage() {
           lastName: formData.lastName,
           phone: formData.phone,
           role: formData.role,
-          isActive: true,
+          // A new doctor stays inactive until an admin turns the account on
+          isActive: formData.role !== 'doctor',
           isAvailable: true,
           ...(formData.role === 'doctor' && {
             specialization: formData.specialization,
@@ -168,7 +169,9 @@ export default function RegisterPage() {
           // Not critical for account creation, but annoying
         }
 
-        toast.success('Account created! Please verify your email.');
+        toast.success(formData.role === 'doctor'
+          ? 'Account created! Verify your email, then wait for an admin to activate your doctor account.'
+          : 'Account created! Please verify your email.');
         navigate({ to: '/verify-email' });
       } else {
         console.error("Sign up failed:", result.error);

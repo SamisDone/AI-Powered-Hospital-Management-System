@@ -9,8 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
-import { signIn, signUp, setDocument, getDocument } from '@/lib/firebase-utils';
-import { Shield } from 'lucide-react';
+import { signIn, setDocument, getDocument } from '@/lib/firebase-utils';
 
 const fadeIn = {
   hidden: { opacity: 0, y: 20 },
@@ -33,7 +32,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [showAdminSetup, setShowAdminSetup] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const navigate = useNavigate();
 
@@ -67,29 +65,9 @@ export default function LoginPage() {
       if (result.success && result.data) {
         toast.success('Welcome back!');
         
-        const isOfficialAdmin = email.toLowerCase() === 'admin@nationalhospital.com.bd';
-        
         // Fetch user profile to determine role-based navigation
         const profileResult = await getDocument('users', result.data.uid);
         
-        if (isOfficialAdmin) {
-          // Force admin role for the official admin email
-          const currentRole = (profileResult.data as any)?.role;
-          if (!profileResult.success || currentRole !== 'admin') {
-            console.log("Enforcing admin role for official admin account...");
-            await setDocument('users', result.data.uid, {
-              uid: result.data.uid,
-              email: email.toLowerCase(),
-              firstName: 'System',
-              lastName: 'Administrator',
-              role: 'admin',
-              updatedAt: new Date()
-            });
-          }
-          navigate({ to: '/dashboard/admin' });
-          return;
-        }
-
         if (profileResult.success && profileResult.data) {
           const role = (profileResult.data as any).role;
           
@@ -134,11 +112,6 @@ export default function LoginPage() {
           }
         }
       } else {
-        const isDefaultAdmin = email.toLowerCase() === 'admin@nationalhospital.com.bd';
-        if (isDefaultAdmin && (result.error?.includes('user-not-found') || result.error?.includes('invalid-credential'))) {
-          setShowAdminSetup(true);
-        }
-        
         const errorMsg = result.error?.includes('user-not-found') 
           ? 'No account found with this email'
           : result.error?.includes('wrong-password')
@@ -148,31 +121,6 @@ export default function LoginPage() {
       }
     } catch {
       toast.error('An unexpected error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleAdminSetup = async () => {
-    setLoading(true);
-    try {
-      const result = await signUp('admin@nationalhospital.com.bd', 'admin123');
-      if (result.success && result.data) {
-        await setDocument('users', result.data.uid, {
-          uid: result.data.uid,
-          email: 'admin@nationalhospital.com.bd',
-          firstName: 'System',
-          lastName: 'Administrator',
-          role: 'admin',
-          createdAt: new Date()
-        });
-        toast.success('Default Admin account initialized!');
-        navigate({ to: '/dashboard/admin' });
-      } else {
-        toast.error(result.error || 'Failed to initialize admin');
-      }
-    } catch (err) {
-      toast.error('Setup failed');
     } finally {
       setLoading(false);
     }
@@ -323,25 +271,6 @@ export default function LoginPage() {
                   </Button>
                 </motion.div>
 
-                {showAdminSetup && (
-                  <motion.div 
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="pt-2"
-                  >
-                    <Button 
-                      type="button"
-                      variant="outline" 
-                      size="lg" 
-                      className="w-full border-primary/50 text-primary hover:bg-primary/5 gap-2"
-                      onClick={handleAdminSetup}
-                      disabled={loading}
-                    >
-                      <Shield className="w-5 h-5" />
-                      Initialize Admin Account
-                    </Button>
-                  </motion.div>
-                )}
               </form>
 
               <motion.div variants={fadeIn} className="mt-6">
