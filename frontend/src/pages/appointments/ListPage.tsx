@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import { listenToCollection, updateDocument, addDocument } from '@/lib/firebase-utils';
+import { listenToCollection, updateDocument, addDocument, cancelAppointment } from '@/lib/firebase-utils';
 
 interface Appointment {
   id: string;
@@ -86,7 +86,11 @@ export default function AppointmentsPage() {
     if (!appointment) return;
 
     try {
-      await updateDocument('appointments', id, { status: 'cancelled' });
+      const result = await cancelAppointment(appointment);
+      if (!result.success) {
+        toast.error('Failed to cancel appointment');
+        return;
+      }
 
       // Create notification for the OTHER party
       const recipientId = isDoctor ? appointment.patientId : appointment.doctorId;

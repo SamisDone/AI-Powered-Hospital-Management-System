@@ -16,6 +16,7 @@ import {
   type WhereFilterOp,
   type OrderByDirection,
   onSnapshot,
+  runTransaction,
   serverTimestamp
 } from 'firebase/firestore';
 import { 
@@ -223,12 +224,70 @@ export const deleteDocument = async (
   }
 };
 
+// ==================== Appointments ====================
+
+export const SLOT_TAKEN = 'slot-taken';
+
+// One document per taken slot: its id is the slot, so a slot can only be claimed once.
+const slotRef = (slot: { doctorId: string; date: string; time: string }) =>
+  doc(db, 'booked_slots', `${slot.doctorId}_${slot.date}_${slot.time}`);
+
+/** Saves the appointment and claims its slot together. Fails with SLOT_TAKEN if someone was faster. */
+export const bookAppointment = async (
+  appointment: DocumentData & { doctorId: string; date: string; time: string }
+): Promise<FirebaseResult> => {
+  try {
+    const appointmentRef = doc(collection(db, 'appointments'));
+    const slot = slotRef(appointment);
+    await runTransaction(db, async (transaction) => {
+      if ((await transaction.get(slot)).exists()) throw new Error(SLOT_TAKEN);
+      transaction.set(slot, {
+        appointmentId: appointmentRef.id,
+        doctorId: appointment.doctorId,
+        date: appointment.date,
+        time: appointment.time,
+        createdAt: serverTimestamp()
+      });
+      transaction.set(appointmentRef, {
+        ...appointment,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+    return { success: true, id: appointmentRef.id };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+};
+
+/** Cancels the appointment and frees its slot together. */
+export const cancelAppointment = async (
+  appointment: { id: string; doctorId: string; date: string; time: string }
+): Promise<FirebaseResult> => {
+  try {
+    const slot = slotRef(appointment);
+    await runTransaction(db, async (transaction) => {
+      const claimed = await transaction.get(slot);
+      transaction.update(doc(db, 'appointments', appointment.id), {
+        status: 'cancelled',
+        updatedAt: serverTimestamp()
+      });
+      // Appointments made before slots were claimed have nothing to free.
+      if (claimed.data()?.appointmentId === appointment.id) transaction.delete(slot);
+    });
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+};
+
 export const listenToCollection = <T = DocumentData>(
   collectionName: string,
   filters: FilterConfig[] = [],
   callback: (data: T[]) => void,
   orderByField?: OrderConfig,
-  limitCount?: number
+  limitCount?: number,
+  onError?: () => void
 ) => {
   const collectionRef = collection(db, collectionName);
   const constraints: any[] = [];
@@ -257,6 +316,7 @@ export const listenToCollection = <T = DocumentData>(
     callback(documents);
   }, (error) => {
     console.error(`Error listening to ${collectionName}:`, error);
+    onError?.();
   });
 };
 

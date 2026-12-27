@@ -35,6 +35,19 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    function slotIdOf(booking) {
+      return booking.doctorId + '_' + booking.date + '_' + booking.time;
+    }
+
+    // A slot can only be claimed for the signed-in patient's own appointment.
+    function claimsSlot(slotId, slot) {
+      let appointment = getAfter(/databases/$(database)/documents/appointments/$(slot.appointmentId)).data;
+      return slot.keys().hasOnly(['appointmentId', 'doctorId', 'date', 'time', 'createdAt'])
+        && slotId == slotIdOf(slot)
+        && slotId == slotIdOf(appointment)
+        && appointment.patientId == request.auth.uid;
+    }
+
     match /users/{userId} {
       allow read: if signedIn() &&
         (request.auth.uid == userId ||
@@ -57,14 +70,30 @@ service cloud.firestore {
 
     match /appointments/{docId} {
       allow read: if owns('patientId') || owns('doctorId') || isAdmin();
+      // Booking has to claim the slot in the same write, so two patients can't
+      // both get it.
       allow create: if createsOwn('patientId') &&
-        request.resource.data.status == 'scheduled';
+        request.resource.data.status == 'scheduled' &&
+        getAfter(/databases/$(database)/documents/booked_slots/$(slotIdOf(request.resource.data)))
+          .data.appointmentId == docId;
       // Doctors and admins move an appointment along; patients can only cancel.
+      // A cancelled one stays cancelled, because its slot may be taken again.
       allow update: if changes().hasOnly(['status', 'updatedAt']) &&
+        resource.data.status != 'cancelled' &&
         ((owns('doctorId') && isDoctor()) ||
          isAdmin() ||
          (owns('patientId') && request.resource.data.status == 'cancelled'));
       allow delete: if isAdmin();
+    }
+
+    // One document per taken slot. Every patient can read these to see which
+    // times are free, so they hold no patient details.
+    match /booked_slots/{slotId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && claimsSlot(slotId, request.resource.data);
+      allow delete: if isAdmin() || (signedIn() &&
+        getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId))
+          .data.status == 'cancelled');
     }
 
     match /availability/{docId} {

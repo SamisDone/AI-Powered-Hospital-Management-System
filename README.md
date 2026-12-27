@@ -45,7 +45,7 @@ Everyone signs up with email and password, verifies their email, and lands on th
 
 **Patient**
 
-- Search doctors and book an open appointment slot
+- Search doctors and book an open appointment slot, which nobody else can then take
 - See upcoming and past appointments
 - Read prescriptions, including the medicines and tests a doctor ordered
 - Book diagnostic tests from a catalogue

@@ -11,7 +11,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getDocument, listenToCollection, addDocument } from '@/lib/firebase-utils';
+import { getDocument, listenToCollection, addDocument, bookAppointment, SLOT_TAKEN } from '@/lib/firebase-utils';
 import type { UserProfile } from '@/contexts/AuthContext';
 
 interface TimeSlot {
@@ -24,12 +24,16 @@ interface TimeSlot {
   isActive: boolean;
 }
 
-interface Appointment {
-  patientId: string;
+interface BookedSlot {
   doctorId: string;
   date: string;
   time: string;
 }
+
+// The day on the visitor's own calendar. toISOString() gives the UTC day, which is
+// yesterday until 6 am in Bangladesh.
+const toDateString = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 // Generate next 14 days
 const getNextDays = () => {
@@ -39,7 +43,7 @@ const getNextDays = () => {
     const date = new Date(today);
     date.setDate(today.getDate() + i);
     days.push({
-      date: date.toISOString().split('T')[0],
+      date: toDateString(date),
       dayOfWeek: date.getDay(),
       label: date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
       isToday: i === 0
@@ -74,7 +78,7 @@ export default function DoctorSlotsPage() {
   
   const [doctor, setDoctor] = useState<UserProfile | null>(null);
   const [availability, setAvailability] = useState<TimeSlot[]>([]);
-  const [bookedSlots, setBookedSlots] = useState<Appointment[]>([]);
+  const [bookedSlots, setBookedSlots] = useState<BookedSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState(false);
   
@@ -101,12 +105,18 @@ export default function DoctorSlotsPage() {
       (data: TimeSlot[]) => setAvailability(data)
     );
 
-    // 3. Listen to booked slots (appointments)
-    const unsubAppts = listenToCollection<Appointment>(
-      'appointments',
+    // 3. Listen to taken slots. Patients can't read each other's appointments.
+    const unsubAppts = listenToCollection<BookedSlot>(
+      'booked_slots',
       [{ field: 'doctorId', operator: '==', value: doctorId }],
-      (data: Appointment[]) => {
+      (data: BookedSlot[]) => {
         setBookedSlots(data);
+        setLoading(false);
+      },
+      undefined,
+      undefined,
+      () => {
+        toast.error('Could not load the booked times');
         setLoading(false);
       }
     );
@@ -148,11 +158,10 @@ export default function DoctorSlotsPage() {
         date: selectedDate,
         time: selectedTime,
         status: 'scheduled',
-        reason: '',
-        createdAt: new Date()
+        reason: ''
       };
 
-      const result = await addDocument('appointments', appointmentData);
+      const result = await bookAppointment(appointmentData);
       
       if (result.success) {
         // Create bill
@@ -189,6 +198,9 @@ export default function DoctorSlotsPage() {
 
         toast.success('Appointment booked successfully!');
         navigate({ to: '/appointments' });
+      } else if (result.error === SLOT_TAKEN) {
+        setSelectedTime(null);
+        toast.error('Someone just booked that time. Please choose another.');
       } else {
         toast.error('Failed to book appointment');
       }
